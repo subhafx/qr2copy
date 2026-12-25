@@ -4,9 +4,8 @@
   "description": "Scan or upload a QR code and copy its text",
   "scripts": {
     "apk": "node android/build.mjs",
-    "release": "node android/build.mjs --release",
-    "dev": "npx wrangler pages dev public",
-    "deploy": "npx wrangler pages deploy public --project-name qr2copy"
+    "release": "node android/build.mjs --release"
   },
+  "license": "MIT-0",
   "private": true
 }

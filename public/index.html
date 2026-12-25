@@ -6,10 +6,6 @@
 <title>qr2copy</title>
 <meta name="description" content="Scan or upload a QR code and copy its text.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
 <link rel="preload" href="title.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   @font-face { font-family: Title; src: url(title.woff2) format("woff2"); font-weight: 700; } /* Bricolage Grotesque */
@@ -183,7 +179,6 @@ let stream = null;
 let copyTimer, toastTimer;
 let view = 'home'; // 'home' | 'camera' | 'result'
 let readNow = false; // OK was pressed: take a closer look at the current picture
-let cameraBack; // closes the camera on Android's Back or Escape, in browsers
 
 const shared = window.androidApp && location.search === '?shared'; // an image arrived through the share menu
 const say = message => { $(view === 'result' ? 'note' : 'status').textContent = message; };
@@ -202,12 +197,6 @@ function show(next) {
   $('camera').hidden = view !== 'camera';
   document.body.classList.toggle('camera', view === 'camera');
   window.androidApp?.camera(view === 'camera'); // hides the status bar
-  cameraBack?.destroy();
-  cameraBack = null;
-  if (view === 'camera' && window.CloseWatcher && !window.androidApp) {
-    cameraBack = new CloseWatcher();
-    cameraBack.onclose = () => reset();
-  }
   if (view === 'result') $('result').showModal(); else $('result').close();
 }
 
@@ -536,8 +525,6 @@ if (shared) {
   fetch('shared').then(response => response.blob()).catch(() => new Blob())
     .then(readFile).then(handled => androidApp.sharedDone(handled === true));
 }
-
-navigator.serviceWorker?.register('sw.js').catch(() => {}); // offline support is optional
 </script>
 </body>
 </html>

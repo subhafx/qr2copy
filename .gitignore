@@ -1,5 +1,5 @@
 android/build/
 node_modules/
-.wrangler/
 *.jks
 *.keystore
+.idea/

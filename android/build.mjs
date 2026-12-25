@@ -19,7 +19,7 @@ const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'inherit', cwd: o
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'res', 'drawable-nodpi'), { recursive: true });
 cpSync(join(here, 'res'), join(out, 'res'), { recursive: true });
-cpSync(join(web, 'icon-maskable-512.png'), join(out, 'res', 'drawable-nodpi', 'icon_art.png'));
+cpSync(join(here, 'icon.png'), join(out, 'res', 'drawable-nodpi', 'icon_art.png'));
 
 run(join(tools, 'aapt2'), 'compile', '--dir', 'res', '-o', 'res.zip');
 run(join(tools, 'aapt2'), 'link', '-I', androidJar, '--manifest', join(here, 'AndroidManifest.xml'), '-A', web, '--java', 'gen', '-o', 'raw.apk', 'res.zip');
