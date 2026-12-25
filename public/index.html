@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>qr2copy</title>
+<meta name="description" content="Scan or upload a QR code and copy its text.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101412" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f5f7f5, #101412);
+    --panel: light-dark(#ffffff, #181e1b);
+    --ink: light-dark(#14201b, #e8ede9);
+    --muted: light-dark(#53615a, #9daba3);
+    --line: light-dark(#7d8a83, #6d7a73);
+    --accent: light-dark(#0b6b4f, #5fd3a6);
+    --on-accent: light-dark(#ffffff, #06231a);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0 auto;
+    max-width: 28rem;
+    min-height: 100dvh;
+    padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(1rem, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    background: var(--bg);
+    color: var(--ink);
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  h1 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -.02em; }
+  main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
+
+  .stage {
+    position: relative;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    padding: 1.25rem;
+    background: var(--panel);
+    border-radius: 1rem;
+    overflow: hidden;
+  }
+  .hint { margin: 0; color: var(--muted); text-align: center; text-wrap: balance; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  /* Viewfinder corners */
+  .corner { position: absolute; width: 2rem; height: 2rem; border: 3px solid var(--accent); }
+  .tl { inset: 1rem auto auto 1rem; border-width: 3px 0 0 3px; }
+  .tr { inset: 1rem 1rem auto auto; border-width: 3px 3px 0 0; }
+  .bl { inset: auto auto 1rem 1rem; border-width: 0 0 3px 3px; }
+  .br { inset: auto 1rem 1rem auto; border-width: 0 3px 3px 0; }
+
+  .result { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; background: var(--panel); }
+  #text { flex: 1; min-height: 0; margin: 0; overflow: auto; font: inherit; font-size: 1.125rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+  #status { margin: 0; min-height: 1.5em; color: var(--muted); text-align: center; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  button {
+    min-height: 3.25rem;
+    padding: .5rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button:active { opacity: .8; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  #text:focus-visible { outline-offset: -1px; }
+
+  /* Hidden with opacity only, so screen readers still announce it */
+  #toast {
+    position: fixed;
+    inset: max(4.5rem, env(safe-area-inset-top)) 1.25rem auto; /* top: the list of UPI apps covers the bottom */
+    margin: 0 auto;
+    width: fit-content;
+    padding: .75rem 1.25rem;
+    border-radius: .75rem;
+    background: var(--ink);
+    color: var(--bg);
+    text-align: center;
+    font-weight: 600;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  #toast.on { opacity: 1; }
+
+  footer { text-align: center; font-size: .875rem; color: var(--muted); }
+  footer a { display: inline-block; padding: .5rem; color: inherit; }
+</style>
+</head>
+<body>
+<header><h1>qr2copy</h1></header>
+
+<main>
+  <div class="stage">
+    <p class="hint" id="hint">Scan a QR code or upload an image of one</p>
+    <video id="video" playsinline muted hidden aria-label="Camera preview"></video>
+    <span class="corner tl"></span><span class="corner tr"></span>
+    <span class="corner bl"></span><span class="corner br"></span>
+    <div class="result" id="result" hidden>
+      <pre id="text" tabindex="0" aria-label="QR code text" role="region"></pre>
+      <button type="button" class="primary" id="copy">Copy</button>
+    </div>
+  </div>
+  <p id="status" role="status"></p>
+  <div class="actions">
+    <button type="button" class="primary" id="scan">Scan</button>
+    <button type="button" id="upload">Upload image</button>
+    <input type="file" id="file" accept="image/*" hidden>
+  </div>
+</main>
+
+<footer><a href="https://github.com/subhafx/qr2copy" target="_blank" rel="noopener">Built by subhafx</a></footer>
+
+<p id="toast" role="status"></p>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const video = $('video');
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+let session = 0; // bumped on every new action, so late async work can tell it is stale
+let stream = null;
+let copyTimer, toastTimer;
+
+const say = message => { $('status').textContent = message; };
+
+function toast(message) {
+  if (window.androidApp) return androidApp.toast(message); // stays visible above the UPI app list
+  clearTimeout(toastTimer);
+  $('toast').textContent = message;
+  $('toast').classList.add('on');
+  toastTimer = setTimeout(() => { $('toast').classList.remove('on'); $('toast').textContent = ''; }, 3500);
+}
+
+function show(view) { // 'idle' | 'camera' | 'result'
+  $('hint').hidden = view !== 'idle';
+  video.hidden = view !== 'camera';
+  $('result').hidden = view !== 'result';
+  $('scan').textContent = view === 'camera' ? 'Stop' : 'Scan';
+  $('scan').classList.toggle('primary', view !== 'result'); // Copy is the main action once there is a result
+}
+
+/* ---------- Decoding ---------- */
+
+let native; // undefined = not checked yet, null = unavailable
+async function getNative() {
+  if (native === undefined) {
+    try {
+      native = (await BarcodeDetector.getSupportedFormats()).includes('qr_code')
+        ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+    } catch { native = null; }
+  }
+  return native;
+}
+
+// Both return the text ('' is possible), or null when no QR code was found.
+async function decodeNative(source) {
+  const detector = await getNative();
+  if (!detector) return null;
+  try {
+    const [hit] = await detector.detect(source);
+    return hit ? hit.rawValue : null;
+  } catch {
+    native = null; // e.g. Play Services missing: use jsQR from now on
+    return null;
+  }
+}
+
+async function decodeCanvas() {
+  await import('./jsQR.js'); // sets window.jsQR; only fetched when needed
+  const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const hit = jsQR(data, width, height);
+  return hit ? hit.data : null;
+}
+
+// White backing plus a margin: makes transparent and tightly cropped codes readable.
+function draw(source, width, height, scale, margin = 0) {
+  const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+  canvas.width = w + margin * 2;
+  canvas.height = h + margin * 2;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, margin, margin, w, h);
+}
+
+async function decodeImage(image) {
+  const longest = Math.max(image.width, image.height);
+  // Medium first (fast), then small (smooths noise), then large (small codes in big photos)
+  for (const scale of new Set([1600, 800, 3200].map(size => Math.min(1, size / longest)))) {
+    draw(image, image.width, image.height, scale, 40);
+    const text = await decodeNative(canvas) ?? await decodeCanvas();
+    if (text !== null) return text;
+  }
+  return null;
+}
+
+async function decodeFrame(frame) {
+  const text = await decodeNative(video);
+  // Some phones report native support but never find anything, so also try jsQR on every third frame
+  if (text !== null || (native && frame % 3 !== 1)) return text;
+  draw(video, video.videoWidth, video.videoHeight, Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight)));
+  try {
+    return await decodeCanvas();
+  } catch (error) {
+    if (native) return null;
+    throw error;
+  }
+}
+
+/* ---------- Actions ---------- */
+
+function stop() {
+  session++;
+  stream?.getTracks().forEach(track => track.stop());
+  stream = null;
+  video.srcObject = null;
+}
+
+function reset(message = '') {
+  stop();
+  show('idle');
+  say(message);
+}
+
+// UPI codes look like upi://pay?pa=name@bank&pn=...&am=...; returns null for anything else.
+function parseUpi(text) {
+  if (!/^\s*upi:\/\//i.test(text)) return null;
+  const params = new URLSearchParams(text.slice(text.indexOf('?') + 1));
+  const get = name => [...params].find(([key]) => key.toLowerCase() === name)?.[1].trim();
+  const id = get('pa'), name = get('pn');
+  if (!/^[^\s@]+@[^\s@]+$/.test(id)) return null;
+  // Only who to pay: the amount is left for the user. Mandates (autopay) are copied but never opened.
+  const link = /^\s*upi:\/\/pay\b/i.test(text)
+    ? `upi://pay?pa=${encodeURIComponent(id).replace('%40', '@')}${name ? `&pn=${encodeURIComponent(name)}` : ''}&cu=INR` : null;
+  return { id, link };
+}
+
+async function copyText(text) {
+  // The Android app copies natively: WebView refuses clipboard writes without a recent tap
+  if (window.androidApp) return androidApp.copy(text);
+  // Coming back from the image picker, focus can lag a moment, and copying needs it
+  if (!document.hasFocus()) {
+    await new Promise(resolve => {
+      addEventListener('focus', resolve, { once: true });
+      setTimeout(resolve, 1000);
+    });
+  }
+  await navigator.clipboard.writeText(text);
+}
+
+async function finish(text) {
+  if (!text) return reset('This QR code has no readable text.');
+  stop();
+  clearTimeout(copyTimer);
+  const upi = parseUpi(text);
+  if (upi) {
+    const id = session;
+    show('idle');
+    try {
+      await copyText(upi.id);
+      if (id === session) reset();
+      toast(`UPI ID copied\n${upi.id}`);
+      if (upi.link) window.androidApp?.pay(upi.link); // lists the installed UPI apps
+      return;
+    } catch {
+      if (id !== session) return; // otherwise show it with a Copy button below
+    }
+  }
+  $('copy').textContent = 'Copy';
+  $('text').textContent = upi?.id ?? text; // untrusted: never render as HTML
+  $('text').scrollTop = 0;
+  show('result');
+  say(upi ? 'UPI ID found. Tap Copy.' : 'QR code read.');
+}
+
+const cameraErrors = {
+  NotAllowedError: 'Camera access is blocked. Allow it in settings, or upload an image.',
+  NotFoundError: 'No camera found. Upload an image instead.',
+  NotReadableError: 'The camera is in use by another app. Close it and try again.',
+};
+
+async function scan() {
+  stop();
+  const id = session;
+  show('camera');
+  say('Starting camera…');
+  try {
+    const media = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
+    if (id !== session) return media.getTracks().forEach(track => track.stop());
+    stream = media;
+    if (document.hidden) return reset();
+    video.srcObject = media;
+    await video.play();
+    if (id !== session) return;
+    say('Point the camera at a QR code.');
+    for (let frame = 1; id === session; frame++) {
+      const text = await decodeFrame(frame);
+      if (id !== session) return;
+      if (text !== null) return finish(text);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  } catch (error) {
+    if (id === session) reset(cameraErrors[error.name] ?? 'The camera could not start. Upload an image instead.');
+  }
+}
+
+async function readFile(file) {
+  reset('Reading image…');
+  const id = session;
+  let image, text, problem;
+  try {
+    image = await createImageBitmap(file);
+  } catch {
+    problem = 'That file could not be opened as an image.';
+  }
+  if (image) {
+    try {
+      text = await decodeImage(image);
+      if (text === null) problem = 'No QR code found. Try a sharper or closer image.';
+    } catch {
+      problem = 'The QR reader could not load. Check your connection and try again.';
+    }
+    image.close();
+  }
+  if (id !== session) return;
+  if (problem) say(problem); else finish(text);
+}
+
+$('scan').onclick = () => video.hidden ? scan() : reset();
+$('upload').onclick = () => {
+  if (!video.hidden) reset(); // the picker may not hide the page, so release the camera here
+  $('file').click();
+};
+$('file').onchange = event => {
+  const [file] = event.target.files;
+  event.target.value = ''; // lets the same file be picked again
+  if (file) readFile(file);
+};
+
+$('copy').onclick = async () => {
+  clearTimeout(copyTimer);
+  try {
+    try {
+      await copyText($('text').textContent);
+    } catch (error) {
+      getSelection().selectAllChildren($('text'));
+      if (!document.execCommand('copy')) throw error; // older route, for WebViews that block the first
+      getSelection().removeAllRanges();
+    }
+    $('copy').textContent = 'Copied';
+    say('Copied to clipboard.');
+    copyTimer = setTimeout(() => { $('copy').textContent = 'Copy'; say(''); }, 2000);
+  } catch {
+    say('Copy was blocked. The text is selected, so you can copy it yourself.');
+  }
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && stream) reset();
+});
+
+navigator.serviceWorker?.register('sw.js').catch(() => {}); // offline support is optional
+</script>
+</body>
+</html>
