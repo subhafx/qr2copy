@@ -6,91 +6,130 @@
 <title>qr2copy</title>
 <meta name="description" content="Scan or upload a QR code and copy its text.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f5f7f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101412" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
+<link rel="preload" href="title.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face { font-family: Title; src: url(title.woff2) format("woff2"); font-weight: 700; } /* Bricolage Grotesque */
   :root {
     color-scheme: light dark;
-    --bg: light-dark(#f5f7f5, #101412);
-    --panel: light-dark(#ffffff, #181e1b);
-    --ink: light-dark(#14201b, #e8ede9);
-    --muted: light-dark(#53615a, #9daba3);
-    --line: light-dark(#7d8a83, #6d7a73);
-    --accent: light-dark(#0b6b4f, #5fd3a6);
-    --on-accent: light-dark(#ffffff, #06231a);
+    --bg: light-dark(#fafafa, #0f0f10);
+    --surface: light-dark(#ffffff, #1c1c1f);
+    --ink: light-dark(#18181b, #fafafa);
+    --muted: light-dark(#52525b, #a1a1aa);
+    --line: light-dark(#d4d4d8, #3f3f46);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body {
-    margin: 0 auto;
-    max-width: 28rem;
+    margin: 0;
     min-height: 100dvh;
-    padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(1rem, env(safe-area-inset-bottom));
+    padding: max(1rem, env(safe-area-inset-top)) 1.5rem max(1rem, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    gap: 1rem;
     background: var(--bg);
     color: var(--ink);
-    font: 1rem/1.5 system-ui, sans-serif;
+    font: 1.125rem/1.5 system-ui, sans-serif;
   }
-  h1 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -.02em; }
-  main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
+  h1 { margin: .5rem 0 0; font: 700 clamp(2.25rem, min(15vw, 10vh), 4rem)/1.1 Title, system-ui, sans-serif; letter-spacing: -.03em; }
+  h2 { margin: 0; font-size: 1.375rem; font-weight: 600; }
+  svg { width: 1.5rem; height: 1.5rem; fill: currentColor; flex: none; }
 
-  .stage {
-    position: relative;
-    aspect-ratio: 1;
-    display: grid;
-    place-items: center;
-    padding: 1.25rem;
-    background: var(--panel);
-    border-radius: 1rem;
-    overflow: hidden;
-  }
-  .hint { margin: 0; color: var(--muted); text-align: center; text-wrap: balance; }
-  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
-  /* Viewfinder corners */
-  .corner { position: absolute; width: 2rem; height: 2rem; border: 3px solid var(--accent); }
-  .tl { inset: 1rem auto auto 1rem; border-width: 3px 0 0 3px; }
-  .tr { inset: 1rem 1rem auto auto; border-width: 3px 3px 0 0; }
-  .bl { inset: auto auto 1rem 1rem; border-width: 0 0 3px 3px; }
-  .br { inset: auto 1rem 1rem auto; border-width: 0 3px 3px 0; }
-
-  .result { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; background: var(--panel); }
-  #text { flex: 1; min-height: 0; margin: 0; overflow: auto; font: inherit; font-size: 1.125rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-
-  #status { margin: 0; min-height: 1.5em; color: var(--muted); text-align: center; }
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
   button {
-    min-height: 3.25rem;
-    padding: .5rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: .75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    min-height: 3rem;
+    min-width: 3rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 1rem;
     background: transparent;
     color: var(--ink);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
     touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity .15s;
   }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  button:active { opacity: .8; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-  #text:focus-visible { outline-offset: -1px; }
+  button:active { opacity: .65; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .primary { background: var(--ink); color: var(--bg); }
+
+  /* Home */
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 9.5rem)); gap: 1rem; width: 100%; justify-content: center; }
+  /* Labels are deliberately larger than their icons */
+  .actions button { flex-direction: column; gap: .5rem; font-size: 1.625rem; line-height: 1.2; aspect-ratio: 1; border-radius: 1.5rem; }
+  .actions svg { width: 1.5rem; height: 1.5rem; }
+  #upload { background: var(--surface); border-color: var(--line); }
+  #status { margin: 1.5rem 0 0; min-height: 3em; max-width: 20rem; color: var(--muted); text-align: center; text-wrap: balance; }
+  footer { text-align: center; font-size: 1rem; }
+  footer a { display: inline-block; padding: .75rem; color: var(--muted); text-decoration: none; }
+
+  /* Camera: controls stay light on dark in both themes, because they sit on the picture */
+  #camera { position: fixed; inset: 0; background: #000; }
+  video { width: 100%; height: 100%; object-fit: cover; }
+  #camera button { position: absolute; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff; }
+  #camera :focus-visible { outline-color: #fff; }
+  #close { inset: max(2.5rem, env(safe-area-inset-top)) auto auto 1rem; } /* below a camera cutout */
+  #ok, #flash { bottom: calc(2rem + env(safe-area-inset-bottom)); }
+  #camera #ok { left: calc(50% - 2.25rem); width: 4.5rem; height: 4.5rem; background: #fff; color: #18181b; }
+  #ok svg { width: 2rem; height: 2rem; }
+  #flash { right: max(1.5rem, 50% - 10rem); width: 3.5rem; height: 3.5rem; margin-bottom: .5rem; }
+  #camera #flash[aria-pressed=true] { background: #fff; color: #18181b; }
+  #flash[aria-pressed=true] .off, #flash[aria-pressed=false] .on { display: none; }
+  .camera #status {
+    position: fixed;
+    z-index: 1;
+    inset: auto 1.5rem calc(8rem + env(safe-area-inset-bottom));
+    width: fit-content;
+    min-height: 0;
+    margin: 0 auto;
+    padding: .5rem 1rem;
+    border-radius: 1.5rem;
+    background: rgb(0 0 0 / .55);
+    color: #fff;
+  }
+
+  /* Result */
+  dialog {
+    width: 100%;
+    max-width: 30rem;
+    max-height: 80dvh;
+    margin: auto auto 0;
+    padding: .75rem 1.5rem calc(1rem + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 1.5rem 1.5rem 0 0;
+    background: var(--surface);
+    color: var(--ink);
+  }
+  dialog[open] { display: flex; flex-direction: column; animation: rise .2s ease-out; }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  @keyframes rise { from { transform: translateY(2rem); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+  dialog header { display: flex; align-items: center; justify-content: space-between; margin-right: -.75rem; }
+  #text { min-height: 4.5rem; margin: .5rem 0 1rem; overflow: auto; font: inherit; font-size: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  #copy { flex: none; min-height: 3.75rem; font-size: 1.375rem; }
+  #copy svg { width: 1.25rem; height: 1.25rem; }
+  #copy:not(.done) .on, #copy.done .off { display: none; }
+  #note { margin: .5rem 0 0; min-height: 1.5em; color: var(--muted); font-size: 1rem; text-align: center; }
 
   /* Hidden with opacity only, so screen readers still announce it */
   #toast {
     position: fixed;
-    inset: max(4.5rem, env(safe-area-inset-top)) 1.25rem auto; /* top: the list of UPI apps covers the bottom */
+    inset: auto 1.5rem calc(5rem + env(safe-area-inset-bottom));
     margin: 0 auto;
     width: fit-content;
     padding: .75rem 1.25rem;
-    border-radius: .75rem;
+    border-radius: 1rem;
     background: var(--ink);
     color: var(--bg);
     text-align: center;
-    font-weight: 600;
     white-space: pre-line;
     overflow-wrap: anywhere;
     pointer-events: none;
@@ -98,34 +137,38 @@
     transition: opacity .15s;
   }
   #toast.on { opacity: 1; }
-
-  footer { text-align: center; font-size: .875rem; color: var(--muted); }
-  footer a { display: inline-block; padding: .5rem; color: inherit; }
 </style>
 </head>
 <body>
 <header><h1>qr2copy</h1></header>
 
 <main>
-  <div class="stage">
-    <p class="hint" id="hint">Scan a QR code or upload an image of one</p>
-    <video id="video" playsinline muted hidden aria-label="Camera preview"></video>
-    <span class="corner tl"></span><span class="corner tr"></span>
-    <span class="corner bl"></span><span class="corner br"></span>
-    <div class="result" id="result" hidden>
-      <pre id="text" tabindex="0" aria-label="QR code text" role="region"></pre>
-      <button type="button" class="primary" id="copy">Copy</button>
-    </div>
-  </div>
-  <p id="status" role="status"></p>
   <div class="actions">
-    <button type="button" class="primary" id="scan">Scan</button>
-    <button type="button" id="upload">Upload image</button>
+    <button type="button" class="primary" id="scan"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224,40V80a8,8,0,0,1-16,0V48H176a8,8,0,0,1,0-16h40A8,8,0,0,1,224,40ZM80,208H48V176a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H80a8,8,0,0,0,0-16Zm136-40a8,8,0,0,0-8,8v32H176a8,8,0,0,0,0,16h40a8,8,0,0,0,8-8V176A8,8,0,0,0,216,168ZM40,88a8,8,0,0,0,8-8V48H80a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8V80A8,8,0,0,0,40,88ZM80,72h96a8,8,0,0,1,8,8v96a8,8,0,0,1-8,8H80a8,8,0,0,1-8-8V80A8,8,0,0,1,80,72Zm8,96h80V88H88Z"/></svg>Scan</button>
+    <button type="button" id="upload"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z"/></svg>Upload</button>
     <input type="file" id="file" accept="image/*" hidden>
   </div>
+  <p id="status" role="status"></p>
 </main>
 
 <footer><a href="https://github.com/subhafx/qr2copy" target="_blank" rel="noopener">Built by subhafx</a></footer>
+
+<section id="camera" aria-label="Camera" hidden>
+  <video id="video" playsinline muted aria-label="Camera preview"></video>
+  <button type="button" id="close" aria-label="Close camera"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg></button>
+  <button type="button" id="ok" aria-label="Read QR code"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></svg></button>
+  <button type="button" id="flash" aria-label="Flash" aria-pressed="false"><svg class="on" viewBox="0 0 256 256" aria-hidden="true"><path d="M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z"/></svg><svg class="off" viewBox="0 0 256 256" aria-hidden="true"><path d="M53.92,34.62A8,8,0,1,0,42.08,45.38L81.33,88.56l-39.18,42a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l61.86-66.28,38.37,42.2a8,8,0,1,0,11.84-10.76ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l30.12-32.27,60.78,66.86ZM108.66,71a8,8,0,0,1-.39-11.31l45.88-49.16a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95l-22.3,23.89a8,8,0,0,1-11.7-10.91L194,123.29l-52.8-19.8a8,8,0,0,1-5-9.06l10.47-52.38L120,70.62A8,8,0,0,1,108.66,71Z"/></svg></button>
+</section>
+
+<dialog id="result" aria-labelledby="title" closedby="any">
+  <header>
+    <h2 id="title">QR code text</h2>
+    <button type="button" id="dismiss" aria-label="Close"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg></button>
+  </header>
+  <pre id="text" tabindex="0" role="region" aria-labelledby="title"></pre>
+  <button type="button" class="primary" id="copy" autofocus><svg class="off" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></svg><svg class="on" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></svg><span id="copylabel">Copy</span></button>
+  <p id="note" role="status"></p>
+</dialog>
 
 <p id="toast" role="status"></p>
 
@@ -138,8 +181,12 @@ const ctx = canvas.getContext('2d', { willReadFrequently: true });
 let session = 0; // bumped on every new action, so late async work can tell it is stale
 let stream = null;
 let copyTimer, toastTimer;
+let view = 'home'; // 'home' | 'camera' | 'result'
+let readNow = false; // OK was pressed: take a closer look at the current picture
+let cameraBack; // closes the camera on Android's Back or Escape, in browsers
 
-const say = message => { $('status').textContent = message; };
+const shared = window.androidApp && location.search === '?shared'; // an image arrived through the share menu
+const say = message => { $(view === 'result' ? 'note' : 'status').textContent = message; };
 
 function toast(message) {
   if (window.androidApp) return androidApp.toast(message); // stays visible above the UPI app list
@@ -149,13 +196,27 @@ function toast(message) {
   toastTimer = setTimeout(() => { $('toast').classList.remove('on'); $('toast').textContent = ''; }, 3500);
 }
 
-function show(view) { // 'idle' | 'camera' | 'result'
-  $('hint').hidden = view !== 'idle';
-  video.hidden = view !== 'camera';
-  $('result').hidden = view !== 'result';
-  $('scan').textContent = view === 'camera' ? 'Stop' : 'Scan';
-  $('scan').classList.toggle('primary', view !== 'result'); // Copy is the main action once there is a result
+function show(next) {
+  if (view === next) return;
+  view = next;
+  $('camera').hidden = view !== 'camera';
+  document.body.classList.toggle('camera', view === 'camera');
+  window.androidApp?.camera(view === 'camera'); // hides the status bar
+  cameraBack?.destroy();
+  cameraBack = null;
+  if (view === 'camera' && window.CloseWatcher && !window.androidApp) {
+    cameraBack = new CloseWatcher();
+    cameraBack.onclose = () => reset();
+  }
+  if (view === 'result') $('result').showModal(); else $('result').close();
 }
+
+// The Android app calls this for Back. Returns false when there is nothing to go back to.
+window.goBack = () => {
+  if (view === 'home' || (shared && view === 'result')) return false;
+  reset();
+  return true;
+};
 
 /* ---------- Decoding ---------- */
 
@@ -224,6 +285,15 @@ async function decodeFrame(frame) {
   }
 }
 
+async function decodeStill() {
+  const image = await createImageBitmap(video);
+  try {
+    return await decodeImage(image);
+  } finally {
+    image.close();
+  }
+}
+
 /* ---------- Actions ---------- */
 
 function stop() {
@@ -231,11 +301,13 @@ function stop() {
   stream?.getTracks().forEach(track => track.stop());
   stream = null;
   video.srcObject = null;
+  readNow = false;
+  $('flash').ariaPressed = 'false';
 }
 
 function reset(message = '') {
   stop();
-  show('idle');
+  show('home');
   say(message);
 }
 
@@ -265,6 +337,11 @@ async function copyText(text) {
   await navigator.clipboard.writeText(text);
 }
 
+function setCopied(done) {
+  $('copy').classList.toggle('done', done);
+  $('copylabel').textContent = done ? 'Copied' : 'Copy';
+}
+
 // Resolves to true when a UPI code was fully handled, so there is nothing left to show.
 async function finish(text) {
   if (!text) return void reset('This QR code has no readable text.');
@@ -273,7 +350,8 @@ async function finish(text) {
   const upi = parseUpi(text);
   if (upi) {
     const id = session;
-    show('idle');
+    show('home');
+    say('');
     try {
       await copyText(upi.id);
       if (id === session) reset();
@@ -284,11 +362,13 @@ async function finish(text) {
       if (id !== session) return; // otherwise show it with a Copy button below
     }
   }
-  $('copy').textContent = 'Copy';
+  setCopied(false);
   $('text').textContent = upi?.id ?? text; // untrusted: never render as HTML
-  $('text').scrollTop = 0;
+  $('title').textContent = upi ? 'UPI ID' : 'QR code text';
+  say(''); // clear the home screen's message
   show('result');
-  say(upi ? 'UPI ID found. Tap Copy.' : 'QR code read.');
+  say('');
+  $('text').scrollTop = 0;
 }
 
 const cameraErrors = {
@@ -297,15 +377,52 @@ const cameraErrors = {
   NotReadableError: 'The camera is in use by another app. Close it and try again.',
 };
 
+const openCamera = which => navigator.mediaDevices.getUserMedia({
+  video: { ...which, width: { ideal: 1280 }, height: { ideal: 720 } },
+});
+
+// The camera reports its flash a moment after it starts
+async function hasFlash() {
+  const [track] = stream.getVideoTracks();
+  for (let i = 0; i < 10; i++) {
+    if (track.getCapabilities?.().torch) return true;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+// Phones with several back cameras may open one without a flash: try the others, then return to the first
+async function findFlash() {
+  const id = session;
+  if (await hasFlash()) return true;
+  if (id !== session) return false;
+  const first = stream.getVideoTracks()[0].getSettings().deviceId;
+  const others = (await navigator.mediaDevices.enumerateDevices())
+    .filter(d => d.kind === 'videoinput' && d.deviceId !== first && /back|rear/i.test(d.label));
+  if (!others.length) return false;
+  for (const deviceId of [...others.map(d => d.deviceId), first]) {
+    if (id !== session) return false;
+    stream.getTracks().forEach(track => track.stop()); // Android opens one camera at a time
+    const media = await openCamera({ deviceId: { exact: deviceId } }).catch(() => null);
+    if (id !== session) media?.getTracks().forEach(track => track.stop());
+    if (id !== session) return false;
+    if (!media) continue;
+    stream = media;
+    video.srcObject = media;
+    await video.play();
+    if (deviceId !== first && await hasFlash()) return id === session;
+  }
+  return false;
+}
+
 async function scan() {
   stop();
   const id = session;
+  say('');
   show('camera');
   say('Starting camera…');
   try {
-    const media = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-    });
+    const media = await openCamera({ facingMode: 'environment' });
     if (id !== session) return media.getTracks().forEach(track => track.stop());
     stream = media;
     if (document.hidden) return reset();
@@ -314,9 +431,18 @@ async function scan() {
     if (id !== session) return;
     say('Point the camera at a QR code.');
     for (let frame = 1; id === session; frame++) {
-      const text = await decodeFrame(frame);
+      if (video.readyState < 2) { // the flash button is changing cameras
+        await new Promise(resolve => setTimeout(resolve, 50));
+        continue;
+      }
+      const closer = readNow;
+      const text = closer ? await decodeStill() : await decodeFrame(frame);
       if (id !== session) return;
       if (text !== null) return finish(text);
+      if (closer) {
+        readNow = false;
+        say('No QR code found. Move closer and hold steady.');
+      }
       await new Promise(resolve => setTimeout(resolve, 50));
     }
   } catch (error) {
@@ -346,11 +472,34 @@ async function readFile(file) {
   if (problem) say(problem); else return finish(text);
 }
 
-$('scan').onclick = () => video.hidden ? scan() : reset();
-$('upload').onclick = () => {
-  if (!video.hidden) reset(); // the picker may not hide the page, so release the camera here
-  $('file').click();
+$('scan').onclick = scan;
+$('close').onclick = () => reset();
+$('ok').onclick = () => {
+  if (!stream) return;
+  readNow = true;
+  say('Reading…');
 };
+$('flash').onclick = async () => {
+  if (!stream) return;
+  const id = session;
+  const on = $('flash').ariaPressed !== 'true';
+  $('flash').disabled = true;
+  try {
+    const found = await findFlash();
+    if (id !== session) return;
+    if (!found) return say('This camera has no flash.');
+    await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] });
+    if (id === session) $('flash').ariaPressed = String(on);
+  } catch {
+    if (id === session) say('The flash is not available.');
+  } finally {
+    $('flash').disabled = false;
+  }
+};
+$('dismiss').onclick = () => reset();
+$('result').onclose = () => { if (view === 'result' && !$('result').open) reset(); }; // Escape, Back or a tap outside
+
+$('upload').onclick = () => $('file').click();
 $('file').onchange = event => {
   const [file] = event.target.files;
   event.target.value = ''; // lets the same file be picked again
@@ -367,9 +516,9 @@ $('copy').onclick = async () => {
       if (!document.execCommand('copy')) throw error; // older route, for WebViews that block the first
       getSelection().removeAllRanges();
     }
-    $('copy').textContent = 'Copied';
-    say('Copied to clipboard.');
-    copyTimer = setTimeout(() => { $('copy').textContent = 'Copy'; say(''); }, 2000);
+    setCopied(true);
+    say('Copied to clipboard');
+    copyTimer = setTimeout(() => { setCopied(false); $('note').textContent = ''; }, 2000);
   } catch {
     say('Copy was blocked. The text is selected, so you can copy it yourself.');
   }
@@ -379,8 +528,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && stream) reset();
 });
 
-// Android app only: an image arrived through the share menu
-if (window.androidApp && location.search === '?shared') {
+if (shared) {
   fetch('shared').then(response => response.blob()).catch(() => new Blob())
     .then(readFile).then(handled => androidApp.sharedDone(handled === true));
 }

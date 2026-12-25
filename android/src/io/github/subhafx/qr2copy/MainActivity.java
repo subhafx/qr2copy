@@ -2,17 +2,14 @@ package io.github.subhafx.qr2copy;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
-import android.content.pm.ActivityInfo;
+import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -26,15 +23,12 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.ArrayAdapter;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
-import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 
 /** Shows the bundled web app (public/) and connects it to the camera and image picker. */
@@ -50,7 +44,8 @@ public class MainActivity extends Activity {
     private boolean sharing; // opened from the share menu and nothing shown yet
     private Uri sharedImage;
     private ProgressBar spinner;
-    private AlertDialog payDialog;
+    private int normalBars;
+    private boolean cameraOpen;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -64,9 +59,15 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new Prompts());
 
         FrameLayout root = new FrameLayout(this);
-        root.setFitsSystemWindows(true); // keep clear of the status and navigation bars
+        // Keep clear of the system bars, except that the camera picture runs to the top edge
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), cameraOpen ? 0 : insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
         root.addView(web);
         setContentView(root);
+        normalBars = getWindow().getDecorView().getSystemUiVisibility();
 
         sharing = Intent.ACTION_SEND.equals(getIntent().getAction());
         if (sharing) {
@@ -74,6 +75,7 @@ public class MainActivity extends Activity {
             web.setAlpha(0); // stays invisible unless there is text or an error to show
             web.setOnTouchListener((view, event) -> sharing);
             spinner = new ProgressBar(this);
+            spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE)); // sits on a dimmed background
             root.addView(spinner, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         }
@@ -89,6 +91,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void toast(String message) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show());
+        }
+
+        /** Full screen while the camera is open: status bar hidden, black behind the navigation bar. */
+        @JavascriptInterface
+        public void camera(boolean open) {
+            runOnUiThread(() -> {
+                getWindow().getDecorView().setSystemUiVisibility(open ? View.SYSTEM_UI_FLAG_FULLSCREEN : normalBars);
+                View root = (View) web.getParent();
+                if (!sharing) root.setBackgroundColor(open ? Color.BLACK : getColor(R.color.bg));
+                cameraOpen = open;
+                root.requestApplyInsets();
+            });
         }
 
         /** The shared image was read. handled: it was a UPI code, so the app's own screen is not needed. */
@@ -110,7 +124,7 @@ public class MainActivity extends Activity {
         if (!sharing) return;
         spinner.setVisibility(View.GONE);
         if (handled) {
-            if (payDialog == null) finish(); // otherwise closing the list finishes
+            finish(); // the app drawer stays open, over the app the image came from
             return;
         }
         sharing = false;
@@ -118,46 +132,15 @@ public class MainActivity extends Activity {
         web.setAlpha(1);
     }
 
-    // Own centred list: Android's bottom sheet gets covered by the system's "copied" preview.
+    // Android's own app drawer
     private void choosePayApp(Uri uri) {
         if (isFinishing()) return;
-        PackageManager pm = getPackageManager();
         Intent pay = new Intent(Intent.ACTION_VIEW, uri);
-        List<ResolveInfo> apps = pm.queryIntentActivities(pay, PackageManager.MATCH_DEFAULT_ONLY);
-        if (apps.isEmpty()) {
+        if (getPackageManager().queryIntentActivities(pay, PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
             Toast.makeText(this, "No UPI app found on this phone", Toast.LENGTH_LONG).show();
             return;
         }
-        int icon = Math.round(40 * getResources().getDisplayMetrics().density);
-        ArrayAdapter<ResolveInfo> rows = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, apps) {
-            @Override
-            public View getView(int position, View reused, ViewGroup parent) {
-                TextView row = (TextView) super.getView(position, reused, parent);
-                ResolveInfo app = getItem(position);
-                Drawable image = app.loadIcon(pm);
-                image.setBounds(0, 0, icon, icon);
-                row.setText(app.loadLabel(pm));
-                row.setCompoundDrawablesRelative(image, null, null, null);
-                row.setCompoundDrawablePadding(icon / 2);
-                return row;
-            }
-        };
-        payDialog = new AlertDialog.Builder(this)
-                .setTitle("Pay " + uri.getQueryParameter("pa"))
-                .setAdapter(rows, (dialog, position) -> {
-                    ActivityInfo app = apps.get(position).activityInfo;
-                    try {
-                        startActivity(pay.setClassName(app.packageName, app.name));
-                    } catch (ActivityNotFoundException | SecurityException blocked) {
-                        Toast.makeText(this, "That app could not be opened", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .setOnDismissListener(dialog -> {
-                    payDialog = null;
-                    if (sharing) finish(); // back to the app the image came from
-                })
-                .show();
+        startActivity(Intent.createChooser(pay, "Pay " + uri.getQueryParameter("pa")));
     }
 
     private class Pages extends WebViewClient {
@@ -207,6 +190,7 @@ public class MainActivity extends Activity {
     private static String mimeType(String path) {
         if (path.endsWith(".html")) return "text/html";
         if (path.endsWith(".js")) return "text/javascript";
+        if (path.endsWith(".woff2")) return "font/woff2";
         if (path.endsWith(".png")) return "image/png";
         if (path.endsWith(".webmanifest")) return "application/manifest+json";
         return "text/plain";
@@ -286,6 +270,14 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         web.onResume();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // The page closes the camera or the result first; on its home screen, Back leaves the app
+        web.evaluateJavascript("window.goBack?.()", wentBack -> {
+            if (!"true".equals(wentBack)) finish();
+        });
     }
 
     @Override

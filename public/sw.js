@@ -1,6 +1,6 @@
 // Serve from cache instantly, refresh in the background: a new deploy shows up on the next launch.
 const CACHE = 'qr2copy';
-const FILES = ['./', 'jsQR.js', 'manifest.webmanifest', 'icon-192.png'];
+const FILES = ['./', 'jsQR.js', 'title.woff2', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', event => {
   self.skipWaiting();
