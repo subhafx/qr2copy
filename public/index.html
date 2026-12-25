@@ -382,8 +382,8 @@ const openCamera = which => navigator.mediaDevices.getUserMedia({
 });
 
 // The camera reports its flash a moment after it starts
-async function hasFlash() {
-  const [track] = stream.getVideoTracks();
+async function hasFlash(media) {
+  const [track] = media.getVideoTracks();
   for (let i = 0; i < 10; i++) {
     if (track.getCapabilities?.().torch) return true;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -391,28 +391,33 @@ async function hasFlash() {
   return false;
 }
 
-// Phones with several back cameras may open one without a flash: try the others, then return to the first
-async function findFlash() {
-  const id = session;
-  if (await hasFlash()) return true;
-  if (id !== session) return false;
-  const first = stream.getVideoTracks()[0].getSettings().deviceId;
+// Phones with several back cameras may open a wide one without flash or autofocus. The first scan looks for the
+// one with a flash and remembers its name. Its id is only a shortcut: it may change when the app restarts.
+async function openBackCamera(id) {
+  const label = media => media.getVideoTracks()[0].label;
+  const { cameraName, cameraId } = localStorage;
+  let media = await openCamera({ facingMode: 'environment', deviceId: cameraId });
+  if (id !== session || label(media) === cameraName) return media;
+
+  const first = label(media);
   const others = (await navigator.mediaDevices.enumerateDevices())
-    .filter(d => d.kind === 'videoinput' && d.deviceId !== first && /back|rear/i.test(d.label));
-  if (!others.length) return false;
-  for (const deviceId of [...others.map(d => d.deviceId), first]) {
-    if (id !== session) return false;
-    stream.getTracks().forEach(track => track.stop()); // Android opens one camera at a time
-    const media = await openCamera({ deviceId: { exact: deviceId } }).catch(() => null);
-    if (id !== session) media?.getTracks().forEach(track => track.stop());
-    if (id !== session) return false;
-    if (!media) continue;
-    stream = media;
-    video.srcObject = media;
-    await video.play();
-    if (deviceId !== first && await hasFlash()) return id === session;
+    .filter(d => d.kind === 'videoinput' && d.label !== first && /back|rear/i.test(d.label));
+  const known = others.find(d => d.label === cameraName);
+  if (known || (others.length && !await hasFlash(media))) {
+    const { deviceId } = media.getVideoTracks()[0].getSettings();
+    for (const next of known ? [known, { deviceId }] : [...others, { deviceId }]) {
+      if (id !== session && media) return media;
+      media?.getTracks().forEach(track => track.stop()); // Android opens one camera at a time
+      media = await openCamera({ deviceId: { exact: next.deviceId } }).catch(() => null);
+      if (media && (next === known || await hasFlash(media))) break;
+    }
+    media ??= await openCamera({ facingMode: 'environment' });
   }
-  return false;
+  if (id === session) {
+    localStorage.cameraName = label(media);
+    localStorage.cameraId = media.getVideoTracks()[0].getSettings().deviceId;
+  }
+  return media;
 }
 
 async function scan() {
@@ -422,7 +427,7 @@ async function scan() {
   show('camera');
   say('Starting camera…');
   try {
-    const media = await openCamera({ facingMode: 'environment' });
+    const media = await openBackCamera(id);
     if (id !== session) return media.getTracks().forEach(track => track.stop());
     stream = media;
     if (document.hidden) return reset();
@@ -431,10 +436,6 @@ async function scan() {
     if (id !== session) return;
     say('Point the camera at a QR code.');
     for (let frame = 1; id === session; frame++) {
-      if (video.readyState < 2) { // the flash button is changing cameras
-        await new Promise(resolve => setTimeout(resolve, 50));
-        continue;
-      }
       const closer = readNow;
       const text = closer ? await decodeStill() : await decodeFrame(frame);
       if (id !== session) return;
@@ -485,9 +486,12 @@ $('flash').onclick = async () => {
   const on = $('flash').ariaPressed !== 'true';
   $('flash').disabled = true;
   try {
-    const found = await findFlash();
+    const found = await hasFlash(stream);
     if (id !== session) return;
-    if (!found) return say('This camera has no flash.');
+    if (!found) {
+      localStorage.removeItem('cameraName'); // look again on the next scan
+      return say('This camera has no flash.');
+    }
     await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] });
     if (id === session) $('flash').ariaPressed = String(on);
   } catch {

@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.TRANSPARENT);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setDomStorageEnabled(true); // remembers which camera has the flash
         web.addJavascriptInterface(new Bridge(), "androidApp"); // safe: only bundled pages ever load here
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Prompts());
