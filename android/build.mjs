@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const here = import.meta.dirname;
 const out = join(here, 'build');
 const version = readFileSync(join(here, 'AndroidManifest.xml'), 'utf8').match(/versionName="([^"]+)"/)[1];
-const apk = `qr2copy-${version}.apk`;
+const apk = `qr2copy-${version}${process.argv.includes('--release') ? '' : '-debug'}.apk`;
 const web = join(here, '..', 'public');
 const sdk = process.env.ANDROID_HOME || join(process.env.LOCALAPPDATA ?? '', 'Android', 'Sdk');
 const newest = dir => join(sdk, dir, readdirSync(join(sdk, dir)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1));
@@ -28,12 +28,15 @@ run(jdk('java'), '-cp', join(tools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8',
 run(join(tools, 'aapt'), 'add', 'raw.apk', 'classes.dex');
 run(join(tools, 'zipalign'), '-f', '4', 'raw.apk', 'aligned.apk');
 
-// The standard Android debug key. Updates only install over an APK signed with the same key.
-const key = join(homedir(), '.android', 'debug.keystore');
+// "npm run release" signs with your own key and asks for its password; "npm run apk" uses the shared debug key.
+// Updates only install over an APK signed with the same key, so back the release key up.
+const release = process.argv.includes('--release');
+const key = join(homedir(), '.android', release ? 'qr2copy-release.jks' : 'debug.keystore');
 if (!existsSync(key)) {
+  if (release) throw new Error(`Release key not found: ${key}`);
   mkdirSync(join(homedir(), '.android'), { recursive: true });
   run(jdk('keytool'), '-genkeypair', '-keystore', key, '-storepass', 'android', '-keypass', 'android', '-alias', 'androiddebugkey',
     '-dname', 'CN=Android Debug,O=Android,C=US', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10950');
 }
-run(jdk('java'), '-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', key, '--ks-pass', 'pass:android', '--out', apk, 'aligned.apk');
+run(jdk('java'), '-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', key, ...(release ? [] : ['--ks-pass', 'pass:android']), '--out', apk, 'aligned.apk');
 console.log(join(out, apk));
