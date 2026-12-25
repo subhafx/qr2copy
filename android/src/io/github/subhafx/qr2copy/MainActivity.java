@@ -15,6 +15,7 @@ import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -27,6 +28,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ArrayAdapter;
 import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
@@ -45,6 +47,10 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> pendingFile;
     private PermissionRequest pendingCamera;
+    private boolean sharing; // opened from the share menu and nothing shown yet
+    private Uri sharedImage;
+    private ProgressBar spinner;
+    private AlertDialog payDialog;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -61,7 +67,17 @@ public class MainActivity extends Activity {
         root.setFitsSystemWindows(true); // keep clear of the status and navigation bars
         root.addView(web);
         setContentView(root);
-        web.loadUrl("https://" + HOST + "/");
+
+        sharing = Intent.ACTION_SEND.equals(getIntent().getAction());
+        if (sharing) {
+            sharedImage = getIntent().getParcelableExtra(Intent.EXTRA_STREAM);
+            web.setAlpha(0); // stays invisible unless there is text or an error to show
+            web.setOnTouchListener((view, event) -> sharing);
+            spinner = new ProgressBar(this);
+            root.addView(spinner, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        }
+        web.loadUrl("https://" + HOST + (sharing ? "/?shared" : "/"));
     }
 
     private class Bridge {
@@ -75,6 +91,12 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show());
         }
 
+        /** The shared image was read. handled: it was a UPI code, so the app's own screen is not needed. */
+        @JavascriptInterface
+        public void sharedDone(boolean handled) {
+            runOnUiThread(() -> finishSharing(handled));
+        }
+
         /** Lets the user choose a UPI app. Nothing is paid until they confirm with their PIN there. */
         @JavascriptInterface
         public void pay(String link) {
@@ -82,6 +104,18 @@ public class MainActivity extends Activity {
             if (!"upi".equals(uri.getScheme())) return;
             runOnUiThread(() -> choosePayApp(uri));
         }
+    }
+
+    private void finishSharing(boolean handled) {
+        if (!sharing) return;
+        spinner.setVisibility(View.GONE);
+        if (handled) {
+            if (payDialog == null) finish(); // otherwise closing the list finishes
+            return;
+        }
+        sharing = false;
+        ((View) web.getParent()).setBackgroundColor(getColor(R.color.bg));
+        web.setAlpha(1);
     }
 
     // Own centred list: Android's bottom sheet gets covered by the system's "copied" preview.
@@ -108,7 +142,7 @@ public class MainActivity extends Activity {
                 return row;
             }
         };
-        new AlertDialog.Builder(this)
+        payDialog = new AlertDialog.Builder(this)
                 .setTitle("Pay " + uri.getQueryParameter("pa"))
                 .setAdapter(rows, (dialog, position) -> {
                     ActivityInfo app = apps.get(position).activityInfo;
@@ -119,6 +153,10 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Cancel", null)
+                .setOnDismissListener(dialog -> {
+                    payDialog = null;
+                    if (sharing) finish(); // back to the app the image came from
+                })
                 .show();
     }
 
@@ -127,6 +165,7 @@ public class MainActivity extends Activity {
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
             if (HOST.equals(url.getHost())) {
+                if ("/shared".equals(url.getPath())) return sharedImage();
                 String path = "/".equals(url.getPath()) ? "index.html" : url.getPath().substring(1);
                 try {
                     return new WebResourceResponse(mimeType(path), "utf-8", getAssets().open(path));
@@ -134,6 +173,21 @@ public class MainActivity extends Activity {
                     // fall through to 404
                 }
             }
+            return notFound();
+        }
+
+        private WebResourceResponse sharedImage() {
+            // Only content links: a file path from another app could point at this app's private files
+            if (sharedImage == null || !"content".equals(sharedImage.getScheme())) return notFound();
+            try {
+                return new WebResourceResponse("application/octet-stream", null,
+                        getContentResolver().openInputStream(sharedImage));
+            } catch (IOException | RuntimeException unreadable) {
+                return notFound();
+            }
+        }
+
+        private WebResourceResponse notFound() {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
                     Map.of(), new ByteArrayInputStream(new byte[0]));
         }

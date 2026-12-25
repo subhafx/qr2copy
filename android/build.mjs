@@ -22,8 +22,8 @@ cpSync(join(here, 'res'), join(out, 'res'), { recursive: true });
 cpSync(join(web, 'icon-maskable-512.png'), join(out, 'res', 'drawable-nodpi', 'icon_art.png'));
 
 run(join(tools, 'aapt2'), 'compile', '--dir', 'res', '-o', 'res.zip');
-run(join(tools, 'aapt2'), 'link', '-I', androidJar, '--manifest', join(here, 'AndroidManifest.xml'), '-A', web, '-o', 'raw.apk', 'res.zip');
-run(jdk('javac'), '--release', '17', '-cp', androidJar, '-d', 'classes', ...globSync(join(here, 'src/**/*.java')));
+run(join(tools, 'aapt2'), 'link', '-I', androidJar, '--manifest', join(here, 'AndroidManifest.xml'), '-A', web, '--java', 'gen', '-o', 'raw.apk', 'res.zip');
+run(jdk('javac'), '--release', '17', '-cp', androidJar, '-d', 'classes', ...globSync(join(here, 'src/**/*.java')), ...globSync(join(out, 'gen/**/*.java')));
 run(jdk('java'), '-cp', join(tools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '27', '--lib', androidJar, '--output', '.', ...globSync(join(out, 'classes/**/*.class')));
 run(join(tools, 'aapt'), 'add', 'raw.apk', 'classes.dex');
 run(join(tools, 'zipalign'), '-f', '4', 'raw.apk', 'aligned.apk');

@@ -265,8 +265,9 @@ async function copyText(text) {
   await navigator.clipboard.writeText(text);
 }
 
+// Resolves to true when a UPI code was fully handled, so there is nothing left to show.
 async function finish(text) {
-  if (!text) return reset('This QR code has no readable text.');
+  if (!text) return void reset('This QR code has no readable text.');
   stop();
   clearTimeout(copyTimer);
   const upi = parseUpi(text);
@@ -278,7 +279,7 @@ async function finish(text) {
       if (id === session) reset();
       toast(`UPI ID copied\n${upi.id}`);
       if (upi.link) window.androidApp?.pay(upi.link); // lists the installed UPI apps
-      return;
+      return true;
     } catch {
       if (id !== session) return; // otherwise show it with a Copy button below
     }
@@ -342,7 +343,7 @@ async function readFile(file) {
     image.close();
   }
   if (id !== session) return;
-  if (problem) say(problem); else finish(text);
+  if (problem) say(problem); else return finish(text);
 }
 
 $('scan').onclick = () => video.hidden ? scan() : reset();
@@ -377,6 +378,12 @@ $('copy').onclick = async () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && stream) reset();
 });
+
+// Android app only: an image arrived through the share menu
+if (window.androidApp && location.search === '?shared') {
+  fetch('shared').then(response => response.blob()).catch(() => new Blob())
+    .then(readFile).then(handled => androidApp.sharedDone(handled === true));
+}
 
 navigator.serviceWorker?.register('sw.js').catch(() => {}); // offline support is optional
 </script>
