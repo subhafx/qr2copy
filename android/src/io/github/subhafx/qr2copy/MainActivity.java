@@ -30,6 +30,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
 
 /** Shows the bundled web app (public/) and connects it to the camera and image picker. */
 public class MainActivity extends Activity {
@@ -112,12 +113,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> finishSharing(handled));
         }
 
-        /** Lets the user choose a UPI app. Nothing is paid until they confirm with their PIN there. */
+        /** Lets the user choose a UPI app to paste the copied UPI ID into. */
         @JavascriptInterface
-        public void pay(String link) {
-            Uri uri = Uri.parse(link);
-            if (!"upi".equals(uri.getScheme())) return;
-            runOnUiThread(() -> choosePayApp(uri));
+        public void pay(String id) {
+            runOnUiThread(() -> choosePayApp(id));
         }
     }
 
@@ -133,15 +132,22 @@ public class MainActivity extends Activity {
         web.setAlpha(1);
     }
 
-    // Android's own app drawer
-    private void choosePayApp(Uri uri) {
+    // Android's own app drawer. It opens the UPI app normally, not with a upi://pay link:
+    // UPI apps must refuse payments to a person that start from a link (NPCI circular OC 76A).
+    private void choosePayApp(String id) {
         if (isFinishing()) return;
-        Intent pay = new Intent(Intent.ACTION_VIEW, uri);
-        if (getPackageManager().queryIntentActivities(pay, PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
+        PackageManager packages = getPackageManager();
+        Intent link = new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")); // only used to find UPI apps
+        Intent[] apps = packages.queryIntentActivities(link, PackageManager.MATCH_DEFAULT_ONLY).stream()
+                .map(app -> app.activityInfo.packageName).distinct()
+                .map(packages::getLaunchIntentForPackage).filter(Objects::nonNull)
+                .toArray(Intent[]::new);
+        if (apps.length == 0) {
             Toast.makeText(this, "No UPI app found on this phone", Toast.LENGTH_LONG).show();
             return;
         }
-        startActivity(Intent.createChooser(pay, "Pay " + uri.getQueryParameter("pa")));
+        startActivity(Intent.createChooser(apps[0], "Pay " + id)
+                .putExtra(Intent.EXTRA_ALTERNATE_INTENTS, Arrays.copyOfRange(apps, 1, apps.length)));
     }
 
     private class Pages extends WebViewClient {

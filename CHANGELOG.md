@@ -4,8 +4,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-26
+
+### Fixed
+- Payments refused by UPI apps for security reasons
+
+### Changed
+- UPI apps open normally, and you paste the copied UPI ID
+
 ### Added
 - README, MIT-0 license and icon license notice
+- APK downloads on GitHub, built automatically
+- Separate debug app that installs next to the released one
 
 ### Removed
 - Unused website version
