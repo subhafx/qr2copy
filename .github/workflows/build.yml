@@ -1,0 +1,87 @@
+# Push to develop: debug APK, attached to the run.
+# Push a tag such as v1.4.2 on main: signed APK, published as a GitHub Release.
+name: Build
+
+on:
+  push:
+    branches: [develop]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# Node.js, the JDK and the Android SDK come with the ubuntu-24.04 machine
+jobs:
+  debug:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Load debug key
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::Add the DEBUG_KEYSTORE_BASE64 secret"; exit 1; }
+          mkdir -p ~/.android && base64 -d <<< "$KEY" > ~/.android/debug.keystore
+
+      - name: Build and sign
+        run: npm run apk
+
+      - name: Verify
+        run: bash .github/verify.sh android/build/qr2copy-*-debug.apk io.github.subhafx.qr2copy.debug
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: android/build/qr2copy-*-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # needed to check that the tag is on main
+
+      - name: Check the tag
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          awk -v start="## [$version]" 'index($0, "## [") == 1 { on = index($0, start) == 1; next } on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::CHANGELOG.md has no notes for $version"; exit 1; }
+
+      - name: Load release key
+        env:
+          KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::Add the RELEASE_KEYSTORE_BASE64 secret"; exit 1; }
+          mkdir -p ~/.android && base64 -d <<< "$KEY" > ~/.android/qr2copy-release.jks
+
+      - name: Build and sign
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::Add the RELEASE_KEYSTORE_PASSWORD secret"; exit 1; }
+          npm run release
+
+      - name: Verify
+        env: # fingerprint of the release key; updates only install if it stays the same
+          CERT: a2ab6c848c2d04f24a49c7ae9302153ded672ca1751e80f4a69da118ba48a6b6
+        run: bash .github/verify.sh "android/build/qr2copy-${GITHUB_REF_NAME#v}.apk" io.github.subhafx.qr2copy "$CERT"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "android/build/qr2copy-${GITHUB_REF_NAME#v}.apk" --verify-tag --title "qr2copy ${GITHUB_REF_NAME#v}" --notes-file notes.md

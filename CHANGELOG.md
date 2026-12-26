@@ -14,6 +14,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - README, MIT-0 license and icon license notice
+- APK downloads on GitHub, built automatically
+- Separate debug app that installs next to the released one
 
 ### Removed
 - Unused website version
