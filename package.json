@@ -1,6 +1,6 @@
 {
   "name": "qr2copy",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Scan or upload a QR code and copy its text",
   "scripts": {
     "apk": "node android/build.mjs",

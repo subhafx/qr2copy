@@ -305,12 +305,9 @@ function parseUpi(text) {
   if (!/^\s*upi:\/\//i.test(text)) return null;
   const params = new URLSearchParams(text.slice(text.indexOf('?') + 1));
   const get = name => [...params].find(([key]) => key.toLowerCase() === name)?.[1].trim();
-  const id = get('pa'), name = get('pn');
+  const id = get('pa');
   if (!/^[^\s@]+@[^\s@]+$/.test(id)) return null;
-  // Only who to pay: the amount is left for the user. Mandates (autopay) are copied but never opened.
-  const link = /^\s*upi:\/\/pay\b/i.test(text)
-    ? `upi://pay?pa=${encodeURIComponent(id).replace('%40', '@')}${name ? `&pn=${encodeURIComponent(name)}` : ''}&cu=INR` : null;
-  return { id, link };
+  return { id, pay: /^\s*upi:\/\/pay\b/i.test(text) }; // mandates (autopay) are only copied
 }
 
 async function copyText(text) {
@@ -344,8 +341,8 @@ async function finish(text) {
     try {
       await copyText(upi.id);
       if (id === session) reset();
-      toast(`UPI ID copied\n${upi.id}`);
-      if (upi.link) window.androidApp?.pay(upi.link); // lists the installed UPI apps
+      toast(`UPI ID copied\n${upi.pay ? 'Paste it in your UPI app' : upi.id}`);
+      if (upi.pay) window.androidApp?.pay(upi.id); // lists the installed UPI apps
       return true;
     } catch {
       if (id !== session) return; // otherwise show it with a Copy button below

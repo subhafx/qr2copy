@@ -1,6 +1,6 @@
 # qr2copy
 
-A tiny, offline Android app that turns any QR code into text you can copy. For UPI payment codes, it also opens your UPI app with the UPI ID filled in.
+A tiny, offline Android app that turns any QR code into text you can copy. For UPI payment codes, it also copies the UPI ID and opens your UPI app, ready for you to paste it.
 
 ## Why
 
@@ -17,12 +17,12 @@ It works just as well for everything else: links, Wi-Fi codes, contact cards or 
 - Scan with a full-screen camera, with a flash button
 - Upload an image, or share one to qr2copy from your gallery or a chat
 - See the text and copy it with one tap
-- UPI codes: the UPI ID is copied automatically, then you choose your UPI app. You enter the amount and PIN there
+- UPI codes: the UPI ID is copied automatically, then you choose your UPI app. You paste the ID and enter the amount and PIN there
 - Follows your phone's light or dark mode
 - Works offline. The camera is its only permission; it has no internet access, so your codes never leave the phone
 - Under 200 KB, for Android 8.1 and newer
 
-**Good to know:** if an image has several QR codes, only one is read. For UPI codes, only the ID and name are passed on, not an amount or order number stored in the code.
+**Good to know:** if an image has several QR codes, only one is read. For UPI codes, only the ID is copied, not a name, amount or order number stored in the code. You paste it yourself because UPI apps refuse payments to a person that another app starts with a link.
 
 ## Planned
 
