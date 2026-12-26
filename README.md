@@ -12,6 +12,10 @@ qr2copy reads the image, copies the UPI ID and lets you pay to that ID instead. 
 
 It works just as well for everything else: links, Wi-Fi codes, contact cards or plain text. Scan it, copy it, done.
 
+## Download
+
+Get the APK from the [latest release](https://github.com/subhafx/qr2copy/releases/latest) and open it on your phone. It isn't on the Play Store, so Android may ask you to allow the install or scan the app first.
+
 ## Features
 
 - Scan with a full-screen camera, with a flash button
@@ -37,7 +41,7 @@ UPI codes get their own flow today. Other types could too, such as joining a Wi-
 
 ## Build it yourself
 
-There is no ready-made APK yet, so for now you build it locally. It takes a few seconds and doesn't need Android Studio or Gradle.
+It takes a few seconds and doesn't need Android Studio or Gradle.
 
 You need:
 
@@ -53,9 +57,9 @@ cd qr2copy
 npm run apk
 ```
 
-The APK is saved as `android/build/qr2copy-<version>-debug.apk`. Copy it to your phone and open it, or run `adb install` with its path. There is nothing to `npm install`.
+The APK is saved as `android/build/qr2copy-<version>-debug.apk`. Copy it to your phone and open it, or run `adb install` with its path. It installs next to the released app, as "qr2copy debug". There is nothing to `npm install`.
 
-So far it has only been built on Windows.
+It builds on Windows and Linux; macOS is untested.
 
 ### Signing with your own key
 
@@ -67,6 +71,17 @@ keytool -genkeypair -keystore qr2copy-release.jks -alias qr2copy -keyalg RSA -ke
 
 Move `qr2copy-release.jks` to the `.android` folder in your home folder, then run `npm run release`.
 
+## Branches and releases
+
+This repo follows git flow: `feature/*` branches merge into `develop`, and `main` holds released versions only.
+
+- **Push to `develop`:** GitHub Actions builds a debug APK and attaches it to the run.
+- **Push a tag such as `v1.4.2` on `main`:** it builds the signed APK and publishes it as a release, with the notes from `CHANGELOG.md`.
+
+For a new version, update `versionCode` and `versionName` in `android/AndroidManifest.xml`, `version` in `package.json`, and `CHANGELOG.md`.
+
+If you fork this, the release needs your own key: set the secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD` and `DEBUG_KEYSTORE_BASE64`, and replace the key fingerprint in `.github/workflows/build.yml`.
+
 ## Code
 
 | Path | What it is |
@@ -74,6 +89,7 @@ Move `qr2copy-release.jks` to the `.android` folder in your home folder, then ru
 | `public/index.html` | The whole app: page, styles and logic |
 | `android/src` | The Android part: camera permission, file picker, copying, UPI apps, share menu |
 | `android/build.mjs` | The build script |
+| `.github` | The automatic builds |
 
 ## License
 
